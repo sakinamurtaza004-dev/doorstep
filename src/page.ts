@@ -151,7 +151,7 @@ export function renderPage(active: Order[], done: Order[], nowIso: string, offse
   ${section("Today", v.today, true, today, "No deliveries expected today.")}
   ${section("On the way", v.upcoming, true, today)}
   ${section("Recently delivered", done, false, today)}
-  <footer>Orders are added from your forwarded texts, order emails and the Telegram bot.</footer>
+  <footer>Orders are added from your forwarded texts, order emails and the WhatsApp bot.</footer>
 </main>
 </body>
 </html>`;

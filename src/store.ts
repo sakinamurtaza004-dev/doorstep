@@ -97,6 +97,35 @@ export class Store {
     return results;
   }
 
+  /** When this WhatsApp number last wrote to the bot (ISO), or null if never. */
+  async lastInbound(waId: string): Promise<string | null> {
+    const row = await this.db.prepare("SELECT last_inbound_at FROM contacts WHERE wa_id = ?").bind(waId).first<{ last_inbound_at: string }>();
+    return row?.last_inbound_at ?? null;
+  }
+
+  async touchContact(waId: string, at: string): Promise<void> {
+    await this.db
+      .prepare("INSERT INTO contacts (wa_id, last_inbound_at) VALUES (?, ?) ON CONFLICT(wa_id) DO UPDATE SET last_inbound_at = excluded.last_inbound_at")
+      .bind(waId, at)
+      .run();
+  }
+
+  async queue(waId: string, text: string, at: string): Promise<void> {
+    await this.db.prepare("INSERT INTO outbox (wa_id, text, created_at) VALUES (?, ?, ?)").bind(waId, text, at).run();
+  }
+
+  /** Takes every waiting update for this number, oldest first, and removes them from the outbox. */
+  async takeQueued(waId: string): Promise<string[]> {
+    const { results } = await this.db.prepare("DELETE FROM outbox WHERE wa_id = ? RETURNING text, id").bind(waId).all<{ text: string; id: number }>();
+    return results.sort((a, b) => a.id - b.id).map((r) => r.text);
+  }
+
+  /** Records a WhatsApp message id. Returns false if it was already handled. */
+  async firstTime(messageId: string, at: string): Promise<boolean> {
+    const res = await this.db.prepare("INSERT OR IGNORE INTO wa_seen (id, at) VALUES (?, ?)").bind(messageId, at).run();
+    return (res.meta.changes ?? 0) > 0;
+  }
+
   /** Privacy: wipe message text 30 days after an order is closed, and drop unlinked messages after 30 days. */
   async cleanup(now: string): Promise<void> {
     const cutoff = new Date(new Date(now).getTime() - 30 * 86_400_000).toISOString();
@@ -108,6 +137,8 @@ export class Store {
         )
         .bind(cutoff),
       this.db.prepare("DELETE FROM events WHERE order_id IS NULL AND received_at < ?").bind(cutoff),
+      this.db.prepare("DELETE FROM outbox WHERE created_at < ?").bind(new Date(new Date(now).getTime() - 7 * 86_400_000).toISOString()),
+      this.db.prepare("DELETE FROM wa_seen WHERE at < ?").bind(new Date(new Date(now).getTime() - 7 * 86_400_000).toISOString()),
       // Orders that never got past "ordered" in 60 days are almost always stale or cancelled.
       this.db
         .prepare("UPDATE orders SET status = 'cancelled' WHERE status = 'ordered' AND updated_at < ?")

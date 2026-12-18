@@ -48,13 +48,26 @@ export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-/** One order as a Telegram line (Telegram HTML). */
-export function telegramLine(o: Order): string {
-  const parts = [`<b>#${o.id} ${escapeHtml(titleOf(o))}</b>`];
+/** Removes WhatsApp's formatting marks from text we didn't write, so a product name can't turn a line bold or cross it out. */
+export function plain(s: string): string {
+  return s.replace(/[*_~`]/g, "");
+}
+
+/** One order as a WhatsApp chat message (WhatsApp formatting: *bold*, _italic_, `code`). */
+export function chatLine(o: Order, opts: { asking?: boolean } = {}): string {
+  const parts = [`*#${o.id} ${plain(titleOf(o))}*`];
   const src = sourceOf(o);
-  if (src) parts.push(escapeHtml(src));
+  if (src) parts.push(plain(src));
   parts.push(`${STATUS_LABEL[o.status]} · ${paymentLabel(o)}`);
-  if (o.otp && (o.status === "out_for_delivery" || o.status === "failed")) parts.push(`OTP <code>${escapeHtml(o.otp)}</code>`);
-  if (o.needs_review) parts.push("<i>Matched by a guess. Check with /fix " + o.id + "</i>");
+  if (o.otp && (o.status === "out_for_delivery" || o.status === "failed")) parts.push(`OTP \`${plain(o.otp)}\``);
+  if (o.owner) parts.push(`For ${plain(o.owner)}`);
+  // When the message itself asks (with buttons), the reminder would only repeat it.
+  if (o.needs_review && !opts.asking) parts.push(`_Matched by a guess._ Reply *fix ${o.id}* to check it.`);
   return parts.join("\n");
+}
+
+/** Squashes a chat message onto one line, for a WhatsApp template (template values can't hold line breaks). */
+export function oneLine(s: string, max = 600): string {
+  const flat = s.replace(/[*_~`]/g, "").replace(/\s*\n+\s*/g, " · ").replace(/\s{2,}/g, " ").replace(/^(· )+|( ·)+$/g, "").trim();
+  return flat.length > max ? flat.slice(0, max - 1) + "…" : flat;
 }

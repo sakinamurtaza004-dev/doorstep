@@ -1,4 +1,4 @@
-export type Channel = "sms" | "notification" | "email" | "telegram" | "screenshot";
+export type Channel = "sms" | "notification" | "email" | "whatsapp" | "screenshot";
 
 export type Status =
   | "ordered"
@@ -24,7 +24,7 @@ export const STATUS_RANK: Record<Status, number> = {
 
 export type Payment = "cod" | "prepaid" | "unknown";
 
-/** One incoming message, as the phone, Gmail script or Telegram sent it. */
+/** One incoming message, as the phone, Gmail script or WhatsApp sent it. */
 export interface IncomingMessage {
   channel: Channel;
   sender?: string;
@@ -83,9 +83,22 @@ export interface Order {
 export interface Env {
   DB: D1Database;
   ACCESS_TOKEN: string;
-  TELEGRAM_BOT_TOKEN?: string;
-  TELEGRAM_CHAT_ID?: string;
-  TELEGRAM_WEBHOOK_SECRET?: string;
+  /** Permanent access token of a Meta system user with WhatsApp permissions. */
+  WHATSAPP_TOKEN?: string;
+  /** The bot's "Phone number ID" from the WhatsApp page of your Meta app (not the phone number itself). */
+  WHATSAPP_PHONE_NUMBER_ID?: string;
+  /** Your Meta app's App secret. Used to check that webhook calls really come from Meta. */
+  WHATSAPP_APP_SECRET?: string;
+  /** Any string you choose; typed into Meta's webhook settings once so Meta can confirm the address. */
+  WHATSAPP_VERIFY_TOKEN?: string;
+  /** Numbers allowed to use the bot, with country code, comma-separated: 919876543210,919812345678. All of them get the alerts. */
+  WHATSAPP_ALLOWED_NUMBERS?: string;
+  /** Name of your approved utility template, used when the 24-hour window is closed. Optional. */
+  WHATSAPP_TEMPLATE?: string;
+  WHATSAPP_TEMPLATE_LANG?: string;
+  WHATSAPP_API_VERSION?: string;
+  /** Only for local testing against a fake Graph API. */
+  WHATSAPP_API_BASE?: string;
   ANTHROPIC_API_KEY?: string;
   AI_MODEL?: string;
   TIMEZONE_OFFSET_MINUTES?: string;

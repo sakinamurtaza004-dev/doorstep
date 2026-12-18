@@ -58,11 +58,15 @@ export function decide(p: Parsed, candidates: Order[], now: string): Decision {
   }
 
   // 5. No numbers at all: match on product, then brand.
-  if (p.product || p.brand) {
+  // The seller can be a brand ("Bewakoof") or the shop it was bought on ("Your Flipkart parcel").
+  const seller = p.brand ?? p.shop;
+  if (p.product || seller) {
     const byProduct = p.product ? open.filter((o) => same(o.product, p.product)) : [];
     if (byProduct.length === 1) return { action: "update", orderId: byProduct[0].id, reason: "same product", guess: false };
-    const byBrand = p.brand ? open.filter((o) => matches(o.brand, p.brand) || matches(o.shop, p.brand)) : [];
-    if (byBrand.length === 1 && !p.orderRef) return { action: "update", orderId: byBrand[0].id, reason: "same brand", guess: !p.product };
+    const byBrand = seller
+      ? open.filter((o) => (matches(o.brand, seller) || matches(o.shop, seller)) && moneyAgrees(o, p) && agrees(o.courier, p.courier))
+      : [];
+    if (byBrand.length === 1 && !p.orderRef) return { action: "update", orderId: byBrand[0].id, reason: p.brand ? "same brand" : "same shop", guess: !p.product };
   }
 
   // 6. A delivery OTP on its own: give it to the parcel that's out for delivery.

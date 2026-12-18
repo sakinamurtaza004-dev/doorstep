@@ -14,7 +14,7 @@ The main thing it does is join a courier text that only has a tracking number ("
 
 ## What you get
 
-- **Telegram bot.** A morning summary at 8:00, an alert when a parcel is out for delivery or a delivery fails, and a warning when a text looks like a fake courier or India Post scam. Forward it any order message, email text, link or screenshot to add an order.
+- **WhatsApp bot.** A morning summary at 8:00, an alert when a parcel is out for delivery or a delivery fails, and a warning when a text looks like a fake courier or India Post scam. Forward it any order message, email text, link or screenshot to add an order. Several family numbers can use the same bot.
 - **A web page.** "Today at your door": today's parcels with their OTPs and the cash to keep ready, everything on the way, and what was recently delivered. You can mark orders as paid or delivered from it.
 - **Automatic input.** Your phone forwards delivery texts and shopping-app notifications, and a small Gmail script forwards order emails.
 
@@ -22,23 +22,23 @@ The main thing it does is join a courier text that only has a tracking number ("
 
 ```
 Phone: SMS + app notifications ──┐
-Gmail script: order emails ──────┼──▶  Doorstep (Cloudflare Worker)  ──▶  Telegram bot + morning summary
-Telegram: forwards, screenshots ─┘      1. drop bank, login and sale texts      ──▶  Web page
+Gmail script: order emails ──────┼──▶  Doorstep (Cloudflare Worker)  ──▶  WhatsApp bot + morning summary
+WhatsApp: forwards, screenshots ─┘      1. drop bank, login and sale texts      ──▶  Web page
                                         2. read the order details (rules, AI if needed)
                                         3. match the message to an order
                                         4. save it (Cloudflare D1 database)
 ```
 
 - **Reading messages.** Built-in rules know the main Indian couriers (Delhivery, Blue Dart, Xpressbees, Ecom Express, Shadowfax, DTDC, Ekart, India Post, Valmo…) and shops (Amazon, Flipkart, Myntra, Meesho, Ajio, Nykaa…). If an Anthropic API key is set, Claude reads the messages the rules can't, and any screenshots. Without a key, the rules still read most texts.
-- **Matching.** Messages join an order by tracking number, then order number, then tracking link, then brand or product. If it can only guess, for example a bare "Ekart parcel out for delivery, collect ₹2,499" with one Flipkart COD order waiting, it links them and asks you to confirm with ✓ / ✗ buttons.
-- **Privacy.** Bank alerts, login OTPs and marketing texts are dropped before anything is stored. The message text is wiped 30 days after an order is delivered. Everything runs on your own Cloudflare account.
+- **Matching.** Messages join an order by tracking number, then order number, then tracking link, then brand or product. If it can only guess, for example a bare "Ekart parcel out for delivery, collect ₹2,499" with one Flipkart COD order waiting, it links them and asks you on WhatsApp to confirm with ✓ Same parcel / ✗ Separate buttons.
+- **Privacy.** Bank alerts, login OTPs and marketing texts are dropped before anything is stored. The message text is wiped 30 days after an order is delivered. Everything is stored in your own Cloudflare account. Messages to and from the bot pass through Meta, because the official WhatsApp Cloud API is run by Meta; bot chats are not end-to-end encrypted the way chats between people are. The bot answers only the numbers you list.
 
 ## What it costs
 
 | Part | Cost |
 |---|---|
 | Cloudflare Workers + D1 | Free tier is plenty for one household |
-| Telegram bot | Free |
+| WhatsApp bot | Free on Meta's test number. With your own number, replies within 24 hours are free; a template sent outside that window is a "utility" message, roughly ₹0.11–0.15 each in India ([Meta's rate card](https://developers.facebook.com/docs/whatsapp/pricing)). A few rupees a month for one household. |
 | SMS / notification forwarding app | Free |
 | Gmail script (Google Apps Script) | Free |
 | AI reading (optional) | Pay-per-use Anthropic API; only for messages the rules can't read, and screenshots |
@@ -71,20 +71,59 @@ npm run deploy                     # prints your address, e.g. https://doorstep.
 
 Put that address in `PUBLIC_URL` in `wrangler.toml` and run `npm run deploy` again, so the morning message can link to your page.
 
-### 2. Telegram bot
+### 2. WhatsApp bot
 
-1. In Telegram, message **@BotFather** → `/newbot` → pick a name. It gives you a token.
-2. Save it, along with any random string as the webhook secret:
+Doorstep uses Meta's official **WhatsApp Cloud API**, not an unofficial WhatsApp Web hack, so your own WhatsApp account is never at risk of a ban.
+
+The bot needs its own phone number. Meta gives you a free **test number**, which can message up to 5 numbers that you verify, enough for a household. You can move to a real number later. A number used by the bot can't also be used in the normal WhatsApp app.
+
+Meta changes its dashboard often, so the button names below may differ slightly.
+
+1. Go to [developers.facebook.com](https://developers.facebook.com), log in with Facebook, and create an app. Pick the WhatsApp use case ("Connect with customers through WhatsApp"). Meta creates a test WhatsApp business account and a test number for you.
+2. In the app, open **WhatsApp → API Setup**:
+   - Copy the **Phone number ID**. It's a long number, not the phone number itself.
+   - Under **To**, add your own WhatsApp number and those of anyone else who'll use it, and enter the code WhatsApp sends each one.
+3. Get a token that doesn't expire. The token on the API Setup page lasts only 24 hours, which is fine for a first try.
+   In [Meta Business Settings](https://business.facebook.com/settings):
+   1. Go to **Users → System users → Add** and create an admin system user.
+   2. Use **Assign assets** to give it your app and your WhatsApp account.
+   3. Choose **Generate token**, tick `whatsapp_business_messaging` and `whatsapp_business_management`, and set expiry to **Never**.
+4. In the app, open **App settings → Basic** and copy the **App secret**.
+5. Save all of it:
    ```bash
-   npx wrangler secret put TELEGRAM_BOT_TOKEN
-   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+   npx wrangler secret put WHATSAPP_TOKEN             # the system user token
+   npx wrangler secret put WHATSAPP_PHONE_NUMBER_ID
+   npx wrangler secret put WHATSAPP_APP_SECRET
+   npx wrangler secret put WHATSAPP_VERIFY_TOKEN      # any random string you make up
+   npx wrangler secret put WHATSAPP_ALLOWED_NUMBERS   # e.g. 919876543210,919812345678
    ```
-3. Open `https://doorstep.<you>.workers.dev/setup/telegram?key=YOUR_ACCESS_TOKEN` once. It connects the bot to your service.
-4. Send `/start` to your bot. It replies with your chat id. Save it:
-   ```bash
-   npx wrangler secret put TELEGRAM_CHAT_ID
-   ```
-5. Send `/start` again. You'll now get the help message.
+   Write numbers with the country code and no `+` or spaces. Every number on the list can use the bot and gets the alerts. Messages from any other number are ignored.
+6. In the app, open **WhatsApp → Configuration → Webhook → Edit**:
+   - **Callback URL:** `https://doorstep.<you>.workers.dev/whatsapp`
+   - **Verify token:** the same random string as `WHATSAPP_VERIFY_TOKEN`
+   - Choose **Verify and save**, then under **Webhook fields** subscribe to `messages`.
+7. Save the bot's number in your contacts as "Doorstep" and send it `hi`. It replies with the list of commands.
+
+#### The 24-hour rule
+
+WhatsApp lets a bot send normal messages only within 24 hours of your last message to it. Outside that window it may only send a template that Meta has approved. Doorstep handles this for you:
+
+- **Window open** (you've written to the bot in the last day): alerts and the morning message arrive in full.
+- **Window closed, with a template:** you get a one-line template like *"Doorstep update: Out for delivery: Bewakoof order, COD ₹799, OTP 4821."* Tap **Show details**, or send anything, and the full messages follow.
+- **Window closed, no template:** updates wait, and you get them the next time you message the bot. Replying anything to the morning message keeps the window open for another day.
+
+To set up the template, open **WhatsApp Manager → Message templates → Create template**:
+
+| Field | Value |
+|---|---|
+| Category | Utility |
+| Name | `doorstep_update` |
+| Language | English (if you pick English (US), set `WHATSAPP_TEMPLATE_LANG = "en_US"`) |
+| Body | `Doorstep update: {{1}}. Tap Show details for the full message.` |
+| Sample for {{1}} | `Out for delivery: Puma Running Shoes, COD ₹2,499, OTP 7712` |
+| Button | Quick reply: `Show details` |
+
+Once Meta approves it, which usually takes minutes to a day, set `WHATSAPP_TEMPLATE = "doorstep_update"` in `wrangler.toml` and run `npm run deploy`.
 
 ### 3. Optional: AI reading
 
@@ -124,17 +163,23 @@ Open `https://doorstep.<you>.workers.dev/?key=YOUR_ACCESS_TOKEN` once on your ph
 
 ## Using it
 
-| In Telegram | What it does |
+Type these to the bot on WhatsApp. A slash is optional (`today` and `/today` both work). Anything longer than a short command is read as a forwarded message.
+
+| Send | What it does |
 |---|---|
 | Forward any message or screenshot | Adds it to the right order |
-| `/today` | Today's deliveries, cash to keep ready, OTPs |
-| `/list` | Everything on the way |
-| `/paid 12` | COD order #12 is paid |
-| `/got 12` | #12 arrived |
-| `/for 12 Mom` | Who #12 is for |
-| `/merge 12 15` | #15 is really the same parcel as #12 |
-| `/drop 12` | Delete #12 |
-| `/page` | Link to the web page |
+| `today` | Today's deliveries, cash to keep ready, OTPs |
+| `list` | Everything on the way |
+| `paid 12` | COD order #12 is paid |
+| `got 12` | #12 arrived |
+| `for 12 Mom` | Who #12 is for |
+| `merge 12 15` | #15 is really the same parcel as #12 |
+| `drop 12` | Delete #12 |
+| `fix` | Orders matched by a guess, with ✓ / ✗ buttons |
+| `page` | Link to the web page |
+| `help` | This list |
+
+Alerts arrive on their own when a parcel is **out for delivery**, a **delivery fails**, a text looks like a **scam**, or a courier text was **matched by a guess**. New orders and deliveries aren't announced, so WhatsApp doesn't buzz for every email; they're in the morning message and on the page.
 
 ## Development
 
@@ -142,7 +187,7 @@ Open `https://doorstep.<you>.workers.dev/?key=YOUR_ACCESS_TOKEN` once on your ph
 cp .dev.vars.example .dev.vars     # set ACCESS_TOKEN at least
 npm run db:local
 npm run dev                        # http://127.0.0.1:8787
-npm test                           # parser and matching tests
+npm test                           # parser, matching and WhatsApp tests
 npm run typecheck
 ```
 
@@ -162,7 +207,7 @@ curl -X POST "http://127.0.0.1:8787/ingest?token=YOUR_ACCESS_TOKEN" -H 'content-
 | `src/match.ts` | Decides which order a message belongs to, and what to update |
 | `src/pipeline.ts` | Read → match → save, for one message |
 | `src/store.ts` | Database access, de-duplication, 30-day cleanup |
-| `src/telegram.ts` | Bot commands, forwards, alerts, ✓/✗ buttons |
+| `src/whatsapp.ts` | WhatsApp bot: webhook check, commands, forwards, alerts, ✓/✗ buttons, the 24-hour window and outbox |
 | `src/digest.ts` | The morning summary |
 | `src/page.ts` | The "Today at your door" web page |
 | `scripts/gmail-forwarder.gs` | Gmail → Doorstep |
@@ -172,4 +217,4 @@ curl -X POST "http://127.0.0.1:8787/ingest?token=YOUR_ACCESS_TOKEN" -H 'content-
 - The rules were written from typical Indian courier and shop texts, not from a large real sample. Expect some messages to be read wrong at first. Forward a misread message to the bot, check the result, and add a test in `test/` when you fix a rule.
 - Courier status comes only from the messages you receive. The service doesn't check courier websites itself.
 - Orders placed through Instagram DMs can only be added by forwarding the chat or a screenshot to the bot.
-- One person per deployment. Household members can share the page link and the Telegram bot, but there are no separate accounts.
+- One person per deployment. Household members share the page link and the WhatsApp bot (add their numbers to `WHATSAPP_ALLOWED_NUMBERS`), but there are no separate accounts.

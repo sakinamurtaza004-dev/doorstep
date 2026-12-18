@@ -33,7 +33,7 @@ CREATE TABLE events (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   order_id     INTEGER REFERENCES orders(id) ON DELETE SET NULL,
   received_at  TEXT NOT NULL,
-  channel      TEXT NOT NULL,     -- sms | notification | email | telegram | screenshot
+  channel      TEXT NOT NULL,     -- sms | notification | email | whatsapp | screenshot
   sender       TEXT,
   text         TEXT,
   parsed       TEXT NOT NULL,     -- JSON of what was read from the message

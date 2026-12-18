@@ -221,6 +221,7 @@ function cleanName(s: string): string {
 
 export function findProduct(text: string): string | undefined {
   const patterns = [
+    /\border\s+(?:id\s*|no\.?\s*|number\s*|#\s*)?[A-Z0-9-]{6,}\s+(?:for|of)\s+["“']?([^\n"”']{3,90}?)["”']?(?=\s+(?:has|have|is|are|was|were|will|worth|of (?:rs|inr|₹)|for (?:rs|inr|₹))\b|[.,;\n]|$)/i,
     /(?:order (?:for|of)|item\s*:|product\s*:|items? ordered\s*:)\s*["“']?([^\n"”']{3,90}?)["”']?(?=\s+(?:has|have|is|are|was|were|worth|of (?:rs|inr|₹)|for (?:rs|inr|₹)|with|from|will|placed)\b|[.,;\n]|$)/i,
     /\byour\s+["“']?([^\n"”']{3,90}?)["”']?\s+(?:has been|have been|is|are|was|were|will be)\s+(?:shipped|dispatched|delivered|out for delivery|packed|on (?:its|the) way|picked up|in transit)/i,
     /\b(?:package|parcel|shipment|order)\s+(?:with|containing)\s+["“']?([^\n"”']{3,90}?)["”']?(?=\s+(?:has|have|is|are|was|were|will|from|worth)\b|[.,;\n]|$)/i,
@@ -254,8 +255,10 @@ export function findBrand(text: string, sender?: string): string | undefined {
       return domain.charAt(0).toUpperCase() + domain.slice(1);
     }
   }
-  const your = text.match(/\byour\s+([A-Z][\w&'.]*(?:\s+[A-Z][\w&'.]*){0,2})\s+(?:order|package|parcel|shipment)\b/);
+  const your = text.match(/\b[Yy]our\s+([A-Z][\w&'.]*(?:\s+[A-Z][\w&'.]*){0,2})\s+(?:order|package|parcel|shipment)\b/);
   if (your && !NOT_A_BRAND.test(your[1]) && !COURIERS.some((c) => c.re.test(your[1]))) return cleanName(your[1]);
+  const shopping = text.match(/\b(?:shopping|ordering|buying)\s+(?:with|at|on)\s+([A-Z][\w&'.]*(?:\s+[A-Z][\w&'.]*){0,3})/);
+  if (shopping && !NOT_A_BRAND.test(shopping[1]) && !COURIERS.some((c) => c.re.test(shopping[1]))) return cleanName(shopping[1]);
   const from = text.match(/\b(?:from|by|seller:?)\s+([A-Z][\w&'.]*(?:\s+[A-Z][\w&'.]*){0,3})/);
   if (from && !NOT_A_BRAND.test(from[1]) && !COURIERS.some((c) => c.re.test(from[1]))) return cleanName(from[1]);
   return undefined;

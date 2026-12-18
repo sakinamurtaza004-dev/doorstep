@@ -20,3 +20,7 @@ TIMEZONE_OFFSET_MINUTES = "330"
 AI_MODEL = "claude-opus-5-5"
 # Your worker's address, shown as a link in the morning message.
 PUBLIC_URL = ""
+# WhatsApp Cloud API version and template settings. Leave WHATSAPP_TEMPLATE empty until Meta approves yours.
+WHATSAPP_API_VERSION = "v25.0"
+WHATSAPP_TEMPLATE = ""
+WHATSAPP_TEMPLATE_LANG = "en"

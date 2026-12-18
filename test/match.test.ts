@@ -107,3 +107,22 @@ describe("status moves", () => {
     expect(canMove("delivered", "failed")).toBe(false);
   });
 });
+
+describe("courier texts that name the shop but carry no tracking number", () => {
+  it("joins 'Your Flipkart parcel… pay Rs 2,499' to the Flipkart COD order, as a guess", () => {
+    const inbox = makeInbox();
+    inbox.read({ channel: "whatsapp", text: "Your Flipkart order OD330012345678901 for Puma Running Shoes has been placed. Cash on delivery: Rs. 2,499" });
+    inbox.read({ channel: "whatsapp", text: "Thanks for shopping with Bewakoof! Your order BWK558812 is confirmed. Amount payable on delivery: Rs. 799" });
+    const { decision } = inbox.read({ sender: "AD-EKARTL", text: "Ekart: Your Flipkart parcel is out for delivery today. Please pay Rs. 2,499 at the time of delivery. OTP 7712" });
+    expect(decision).toMatchObject({ action: "update", orderId: 1, guess: true });
+    expect(inbox.orders).toHaveLength(2);
+    expect(inbox.orders[0]).toMatchObject({ status: "out_for_delivery", otp: "7712", courier: "Ekart", needs_review: 1 });
+  });
+
+  it("doesn't join when the amount to pay is different", () => {
+    const inbox = makeInbox();
+    inbox.read({ channel: "whatsapp", text: "Your Flipkart order OD330012345678901 for Puma Running Shoes has been placed. Cash on delivery: Rs. 2,499" });
+    const { decision } = inbox.read({ sender: "AD-EKARTL", text: "Ekart: Your Flipkart parcel is out for delivery today. Please pay Rs. 649 at the time of delivery." });
+    expect(decision).toMatchObject({ action: "create" });
+  });
+});

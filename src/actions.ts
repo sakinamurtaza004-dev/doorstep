@@ -18,3 +18,18 @@ export async function splitLatest(db: D1Database, order: Order, now: string): Pr
   await store.update(order.id, undo, now);
   return fresh;
 }
+
+/** "merge 12 15": folds order b into order a, keeping a's details and filling its gaps from b. */
+export async function mergeOrders(db: D1Database, a: Order, b: Order, now: string): Promise<Order> {
+  const store = new Store(db);
+  const patch: Partial<Order> = {};
+  for (const k of ["brand", "product", "shop", "order_ref", "awb", "courier", "tracking_url", "amount", "cod_amount", "eta", "otp", "otp_at", "owner"] as const) {
+    if (a[k] === null && b[k] !== null) (patch as Record<string, unknown>)[k] = b[k];
+  }
+  if (a.payment === "unknown") patch.payment = b.payment;
+  if (b.updated_at > a.updated_at) patch.status = b.status;
+  patch.needs_review = 0;
+  await store.moveEvents(b.id, a.id);
+  await store.delete(b.id);
+  return store.update(a.id, patch, now);
+}

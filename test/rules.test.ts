@@ -161,3 +161,15 @@ describe("scam texts", () => {
     expect(p.status).toBe("failed");
   });
 });
+
+describe("brand and product from order texts forwarded on WhatsApp", () => {
+  it("reads the brand from 'shopping with'", () => {
+    const p = parseWithRules({ channel: "whatsapp", receivedAt: "2026-12-18T04:00:00Z", text: "Thanks for shopping with Bewakoof! Your order BWK558812 is confirmed. Amount payable on delivery: Rs. 799" }, "2026-12-18");
+    expect(p).toMatchObject({ brand: "Bewakoof", orderRef: "BWK558812", payment: "cod", codAmount: 79900 });
+  });
+
+  it("reads the product from 'order <id> for <product>'", () => {
+    const p = parseWithRules({ channel: "whatsapp", receivedAt: "2026-12-18T04:00:00Z", text: "Your Flipkart order OD330012345678901 for Puma Running Shoes has been placed. Cash on delivery: Rs. 2,499" }, "2026-12-18");
+    expect(p).toMatchObject({ product: "Puma Running Shoes", shop: "Flipkart", payment: "cod" });
+  });
+});

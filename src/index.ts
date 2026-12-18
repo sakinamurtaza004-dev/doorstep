@@ -1,9 +1,9 @@
 import { splitLatest } from "./actions";
-import { buildDigest } from "./digest";
+import { buildDigest, digestShort } from "./digest";
 import { renderPage } from "./page";
 import { ingest, offsetOf } from "./pipeline";
 import { Store } from "./store";
-import { handleUpdate, notify, send } from "./telegram";
+import { broadcast, handleWebhook, notify, pageUrlOf, validSignature } from "./whatsapp";
 import type { Channel, Env, IncomingMessage } from "./types";
 
 const COOKIE = "doorstep";
@@ -29,7 +29,7 @@ function cookieToken(req: Request): string | null {
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 const redirect = (to: string, headers: Record<string, string> = {}) => new Response(null, { status: 303, headers: { location: to, ...headers } });
 
-const CHANNELS: Channel[] = ["sms", "notification", "email", "telegram", "screenshot"];
+const CHANNELS: Channel[] = ["sms", "notification", "email", "whatsapp", "screenshot"];
 
 /**
  * Accepts the JSON that SMS-forwarder apps, MacroDroid and the Gmail script send.
@@ -63,7 +63,6 @@ function toMessages(body: unknown): IncomingMessage[] {
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
-    const pageUrl = `${url.origin}/`;
 
     if (url.pathname === "/health") return new Response("ok");
 
@@ -85,24 +84,23 @@ export default {
       return json({ results });
     }
 
-    // Telegram bot.
-    if (url.pathname === "/telegram" && req.method === "POST") {
-      if (!sameSecret(req.headers.get("x-telegram-bot-api-secret-token"), env.TELEGRAM_WEBHOOK_SECRET)) return new Response("forbidden", { status: 403 });
-      const update = await req.json();
-      ctx.waitUntil(handleUpdate(env, update as Parameters<typeof handleUpdate>[1], pageUrl).catch((e) => console.error("telegram", e)));
-      return new Response("ok");
+    // WhatsApp: Meta checks the address once with a GET, then POSTs every message you send the bot.
+    if (url.pathname === "/whatsapp" && req.method === "GET") {
+      const ok = url.searchParams.get("hub.mode") === "subscribe" && sameSecret(url.searchParams.get("hub.verify_token"), env.WHATSAPP_VERIFY_TOKEN);
+      return ok ? new Response(url.searchParams.get("hub.challenge") ?? "", { headers: { "content-type": "text/plain" } }) : new Response("forbidden", { status: 403 });
     }
-
-    // One-time helper: points the Telegram bot at this service.
-    if (url.pathname === "/setup/telegram") {
-      if (!sameSecret(tokenFrom(req, url), env.ACCESS_TOKEN)) return json({ error: "unauthorized" }, 401);
-      if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) return json({ error: "set TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET first" }, 400);
-      const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/setWebhook`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url: `${url.origin}/telegram`, secret_token: env.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ["message", "callback_query"] }),
-      });
-      return json(await res.json());
+    if (url.pathname === "/whatsapp" && req.method === "POST") {
+      const raw = new Uint8Array(await req.arrayBuffer());
+      if (!(await validSignature(raw, req.headers.get("x-hub-signature-256"), env.WHATSAPP_APP_SECRET))) return new Response("forbidden", { status: 403 });
+      let body: unknown;
+      try {
+        body = JSON.parse(new TextDecoder().decode(raw));
+      } catch {
+        return new Response("bad json", { status: 400 });
+      }
+      // Answer Meta straight away; the work carries on in the background.
+      ctx.waitUntil(handleWebhook(env, body, pageUrlOf(env, url.origin)).catch((e) => console.error("whatsapp", e)));
+      return new Response("ok");
     }
 
     // The web page. Open it once as /?key=YOUR_ACCESS_TOKEN; a cookie keeps you signed in after that.
@@ -148,7 +146,8 @@ export default {
       await store.cleanup(now);
       return;
     }
-    const text = buildDigest(await store.active(), now, offsetOf(env), env.PUBLIC_URL ?? "");
-    if (text) await send(env, text);
+    const active = await store.active();
+    const text = buildDigest(active, now, offsetOf(env), env.PUBLIC_URL ?? "");
+    if (text) await broadcast(env, text, { summary: digestShort(active, now, offsetOf(env)), now });
   },
 } satisfies ExportedHandler<Env>;
