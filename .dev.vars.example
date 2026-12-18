@@ -1,0 +1,6 @@
+# Copy to .dev.vars for local runs. In production set these with `npx wrangler secret put NAME`.
+ACCESS_TOKEN=change-me-to-a-long-random-string
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
+TELEGRAM_WEBHOOK_SECRET=change-me-too
+ANTHROPIC_API_KEY=

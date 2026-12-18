@@ -1,0 +1,22 @@
+name = "doorstep"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Morning digest at 08:00 IST (02:30 UTC) and nightly cleanup at 03:00 IST (21:30 UTC).
+[triggers]
+crons = ["30 2 * * *", "30 21 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "doorstep"
+# Replace with the id printed by `npx wrangler d1 create doorstep`.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+TIMEZONE_OFFSET_MINUTES = "330"
+# Model used only when the built-in rules can't read a message. Leave ANTHROPIC_API_KEY unset to run rules-only.
+AI_MODEL = "claude-opus-5-5"
+# Your worker's address, shown as a link in the morning message.
+PUBLIC_URL = ""
